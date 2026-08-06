@@ -1,0 +1,69 @@
+version: '3.8'
+
+services:
+  trading-bot:
+    build: .
+    container_name: iq-trading-bot
+    environment:
+      # DigitalOcean-specific optimizations
+      - DO_DATACENTER=fra1
+      - VPS_TYPE=standard
+      
+      # IP Royal proxy settings
+      - PROXY_PROVIDER=ip_royal
+      - PROXY_TYPE=static_residential
+      - PROXY_PROTOCOL=socks5
+      
+      # Humanization settings
+      - MAX_TRADES_PER_DAY=10
+      - MAX_TRADES_PER_HOUR=3
+      - MAX_CONSECUTIVE_LOSSES=2
+      - SLEEP_START_HOUR=23
+      - SLEEP_END_HOUR=6
+      - TIMEZONE=America/New_York
+      
+    volumes:
+      - ./logs:/app/logs
+      - ./sessions:/app/sessions
+      - ./fingerprints:/app/fingerprints
+      - ./data:/app/data
+      
+    restart: unless-stopped
+    networks:
+      - isolated_network
+    security_opt:
+      - no-new-privileges:true
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+
+  health-monitor:
+    image: prom/node-exporter:latest
+    container_name: health-monitor
+    ports:
+      - "9100:9100"
+    restart: unless-stopped
+    networks:
+      - isolated_network
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+
+  redis-cache:
+    image: redis:alpine
+    container_name: bot-cache
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./redis-data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    networks:
+      - isolated_network
+
+networks:
+  isolated_network:
+    driver: bridge
+    internal: true
